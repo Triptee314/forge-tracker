@@ -1,0 +1,13 @@
+cffi==2.1.1
+cryptography==51.0.0
+grpcio==1.86.0
+grpcio-tools==1.86.0
+nats-py==2.17.0
+protobuf==7.36.2
+psycopg==3.3.9
+psycopg-binary==3.3.9
+psycopg-pool==3.3.3
+pycparser==3.12
+PyJWT==2.15.1
+typing_extensions==4.16.0
+tzdata==2026.6
