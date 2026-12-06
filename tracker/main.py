@@ -9,13 +9,13 @@ from forge.tracker.v1 import tracker_service_pb2_grpc as pbg
 
 from . import auth, config, db
 from .service import TrackerService
-
+from . import auth, config, db, events
 
 def serve() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     db.open_pool()
     auth.keys.refresh()  # fine if Identity is down: the file cache is used
-
+    events.start()
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
     pbg.add_TrackerServiceServicer_to_server(TrackerService(), server)
     reflection.enable_server_reflection(

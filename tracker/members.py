@@ -54,3 +54,14 @@ def summary(conn, member_id) -> mpb.MemberSummary:
         is_active=r["is_active"],
         version=r["version"],
     )
+def store_summary(conn, s) -> None:
+    """Write a member summary into the cache. The version rule: only a newer version wins."""
+    conn.execute(
+        """INSERT INTO member_cache (member_id, full_name, avatar_url, is_active, version)
+           VALUES (%s, %s, %s, %s, %s)
+           ON CONFLICT (member_id) DO UPDATE
+           SET full_name = EXCLUDED.full_name, avatar_url = EXCLUDED.avatar_url,
+               is_active = EXCLUDED.is_active, version = EXCLUDED.version, updated_at = now()
+           WHERE member_cache.version < EXCLUDED.version""",
+        (s.id, s.full_name, s.avatar_url or None, s.is_active, s.version),
+    )
