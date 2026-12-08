@@ -446,3 +446,29 @@ class TaskMixin:
                 visibility=enum_pb(tpb.Visibility, "VISIBILITY_", visibility),
                 created_at=ts(c["created_at"]),
             )
+    def SearchTasks(self, request, context):
+        claims = auth.authenticate(context)
+        q = request.query.strip()
+        if not q or len(q) > 100:
+            context.abort(ABORT.INVALID_ARGUMENT, "query is required (max 100 characters)")
+        # In a LIKE pattern, % and _ are wildcards. Escape them so a search for "50%" finds "50%".
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where = ["(t.title ILIKE %s OR t.description ILIKE %s OR (p.key || '-' || t.number::text) ILIKE %s)"]
+        params = [like, like, like]
+
+        with db.pool.connection() as conn:
+            if request.project_key:
+                project = perms.get_project(conn, request.project_key, claims, context)
+                where.append("t.project_id = %s")
+                params.append(project["id"])
+            elif not claims.is_admin:
+                where.append("t.project_id IN (SELECT project_id FROM project_members WHERE member_id = %s)")
+                params.append(claims.sub)
+            rows = conn.execute(
+                "SELECT t.*, p.key AS project_key FROM tasks t JOIN projects p ON p.id = t.project_id"
+                " WHERE " + " AND ".join(where) + " ORDER BY t.updated_at DESC LIMIT 50",
+                params,
+            ).fetchall()
+            return pb.ListTasksResponse(
+                tasks=[task_msg(conn, r, {"key": r["project_key"]}) for r in rows]
+            )
