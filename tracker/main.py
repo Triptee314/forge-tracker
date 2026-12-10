@@ -6,13 +6,14 @@ from grpc_reflection.v1alpha import reflection
 
 from forge.tracker.v1 import tracker_service_pb2 as pb
 from forge.tracker.v1 import tracker_service_pb2_grpc as pbg
-
+from . import auth, config, db, events, migrate
 from . import auth, config, db
 from .service import TrackerService
 from . import auth, config, db, events
 
 def serve() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    migrate.run()
     db.open_pool()
     auth.keys.refresh()  # fine if Identity is down: the file cache is used
     events.start()
