@@ -3,7 +3,7 @@ import uuid
 
 import grpc
 import psycopg
-
+from .pipeline import PipelineMixin
 from forge.tracker.v1 import events_pb2 as evpb
 from forge.tracker.v1 import task_pb2 as tpb
 from forge.tracker.v1 import tracker_service_pb2 as pb
@@ -50,7 +50,7 @@ def member_added_event(conn, actor, corr, project, member_id, role):
     )
 
 
-class TrackerService(TaskMixin,pbg.TrackerServiceServicer):
+class TrackerService(PipelineMixin,TaskMixin,pbg.TrackerServiceServicer):
     # Calls we have not written yet answer UNIMPLEMENTED automatically.
 
     def CreateProject(self, request, context):
