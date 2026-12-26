@@ -1,0 +1,2 @@
+-- One GitHub repository belongs to at most one project, so a pull request can never be ambiguous.
+CREATE UNIQUE INDEX projects_github_repo_unique ON projects (lower(github_repo)) WHERE github_repo IS NOT NULL;

@@ -12,6 +12,21 @@ from .tasks import TaskMixin
 from . import auth, db, members, outbox, perms
 
 KEY_RE = re.compile(r"^[A-Z]{2,10}$")
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
+
+
+def clean_repo(value, context):
+    """'https://github.com/Owner/Repo.git' and 'Owner/Repo' both become 'Owner/Repo'. Empty means none."""
+    v = (value or "").strip()
+    for prefix in ("https://github.com/", "http://github.com/", "github.com/"):
+        if v.lower().startswith(prefix):
+            v = v[len(prefix):]
+    v = v.removesuffix(".git").strip("/")
+    if not v:
+        return None
+    if not REPO_RE.match(v):
+        context.abort(grpc.StatusCode.INVALID_ARGUMENT, "the repository must look like owner/name")
+    return v
 ROLE_TO_DB = {tpb.PROJECT_ROLE_MENTOR: "MENTOR", tpb.PROJECT_ROLE_DEVELOPER: "DEVELOPER"}
 DB_TO_ROLE = {v: k for k, v in ROLE_TO_DB.items()}
 
@@ -73,17 +88,58 @@ class TrackerService(PipelineMixin,TaskMixin,pbg.TrackerServiceServicer):
                 row = conn.execute(
                     """INSERT INTO projects (key, name, description, github_repo, lead_member_id)
                        VALUES (%s, %s, %s, %s, %s) RETURNING *""",
-                    (key, name, request.description or None, request.github_repo or None,
+                    (key, name, request.description or None, clean_repo(request.github_repo, context),
                      request.lead_member_id),
                 ).fetchone()
-            except psycopg.errors.UniqueViolation:
-                context.abort(grpc.StatusCode.ALREADY_EXISTS, "that project key is taken")
+            except psycopg.errors.UniqueViolation as err:
+                taken = "github_repo" in (err.diag.constraint_name or "")
+                context.abort(
+                    grpc.StatusCode.ALREADY_EXISTS,
+                    "that GitHub repository is already linked to another project" if taken else "that project key is taken",
+                )
             conn.execute(
                 "INSERT INTO project_members (project_id, member_id, role) VALUES (%s, %s, 'MENTOR')",
                 (row["id"], request.lead_member_id),
             )
             member_added_event(conn, claims.sub, corr, row, request.lead_member_id, "MENTOR")
             return project_msg(conn, row)
+
+    def UpdateProject(self, request, context):
+        claims = auth.authenticate(context)
+        if not claims.is_admin:
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, "admin only")
+        if not KEY_RE.match(request.project_key):
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "a project key looks like CHK")
+        mask = set(request.update_mask)
+        if not mask or mask - {"name", "description", "github_repo"}:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "update_mask must list name, description and/or github_repo")
+
+        values = {}
+        if "name" in mask:
+            name = request.name.strip()
+            if not name or len(name) > 150:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "name is required (max 150 characters)")
+            values["name"] = name
+        if "description" in mask:
+            if len(request.description) > 5000:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "description is too long")
+            values["description"] = request.description or None
+        if "github_repo" in mask:
+            values["github_repo"] = clean_repo(request.github_repo, context)
+
+        with db.pool.connection() as conn:
+            project = conn.execute("SELECT id FROM projects WHERE key = %s FOR UPDATE", (request.project_key,)).fetchone()
+            if project is None:
+                context.abort(grpc.StatusCode.NOT_FOUND, "project not found")
+            sets = ", ".join(f"{col} = %s" for col in values)  # the column names come from the fixed list above
+            try:
+                row = conn.execute(
+                    f"UPDATE projects SET {sets} WHERE id = %s RETURNING *", [*values.values(), project["id"]]
+                ).fetchone()
+            except psycopg.errors.UniqueViolation:
+                context.abort(grpc.StatusCode.ALREADY_EXISTS, "that GitHub repository is already linked to another project")
+            return project_msg(conn, row)
+
 
     def ListProjects(self, request, context):
         claims = auth.authenticate(context)
