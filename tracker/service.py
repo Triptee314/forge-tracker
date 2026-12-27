@@ -144,7 +144,7 @@ class TrackerService(PipelineMixin,TaskMixin,pbg.TrackerServiceServicer):
     def ListProjects(self, request, context):
         claims = auth.authenticate(context)
         with db.pool.connection() as conn:
-            if claims.is_admin:
+            if perms.sees_all(claims):
                 rows = conn.execute("SELECT * FROM projects ORDER BY key").fetchall()
             else:
                 rows = conn.execute(

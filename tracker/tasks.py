@@ -286,7 +286,7 @@ class TaskMixin:
                 project = perms.get_project(conn, request.project_key, claims, context)
                 where.append("t.project_id = %s")
                 params.append(project["id"])
-            elif not claims.is_admin:
+            elif not perms.sees_all(claims):
                 where.append("t.project_id IN (SELECT project_id FROM project_members WHERE member_id = %s)")
                 params.append(claims.sub)
             if request.state:
@@ -414,7 +414,7 @@ class TaskMixin:
 
         with db.pool.connection() as conn:
             project, row = load(conn, request.task_key, claims, context)
-            if visibility == "INTERNAL" and not is_manager(conn, claims, project):
+            if visibility == "INTERNAL" and not (claims.is_bot or is_manager(conn, claims, project)):
                 context.abort(ABORT.PERMISSION_DENIED, "only mentors can write internal comments")
             c = conn.execute(
                 """INSERT INTO comments (task_id, author_id, body_md, visibility)
@@ -461,7 +461,7 @@ class TaskMixin:
                 project = perms.get_project(conn, request.project_key, claims, context)
                 where.append("t.project_id = %s")
                 params.append(project["id"])
-            elif not claims.is_admin:
+            elif not perms.sees_all(claims):
                 where.append("t.project_id IN (SELECT project_id FROM project_members WHERE member_id = %s)")
                 params.append(claims.sub)
             rows = conn.execute(
