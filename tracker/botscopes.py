@@ -14,6 +14,8 @@ BOT_RPC_SCOPES = {
     "RecordCiResult": "pipeline:write",
     "RecordAgentReview": "pipeline:write",
     "GetAcceptanceCriteria": "pipeline:write",
+    "GetTaskExtras": "tasks:read",
+    "ListMilestones": "tasks:read",
 }
 
 

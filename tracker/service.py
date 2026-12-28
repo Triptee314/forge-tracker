@@ -9,6 +9,7 @@ from forge.tracker.v1 import task_pb2 as tpb
 from forge.tracker.v1 import tracker_service_pb2 as pb
 from forge.tracker.v1 import tracker_service_pb2_grpc as pbg
 from .tasks import TaskMixin
+from .extras import ExtrasMixin
 from . import auth, db, members, outbox, perms
 
 KEY_RE = re.compile(r"^[A-Z]{2,10}$")
@@ -65,7 +66,7 @@ def member_added_event(conn, actor, corr, project, member_id, role):
     )
 
 
-class TrackerService(PipelineMixin,TaskMixin,pbg.TrackerServiceServicer):
+class TrackerService(ExtrasMixin,PipelineMixin,TaskMixin,pbg.TrackerServiceServicer):
     # Calls we have not written yet answer UNIMPLEMENTED automatically.
 
     def CreateProject(self, request, context):
